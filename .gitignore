@@ -3,3 +3,14 @@ data/
 *.jar
 .env
 *.pem
+.kube/
+kubeconfig*
+*.key
+*.crt
+*.save
+*.env
+.env.*
+token
+mysql-secret*.yaml
+mysql-secret*.yml
+.attach_pid*
