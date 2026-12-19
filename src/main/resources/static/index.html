@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roster / Employee directory</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#123432;font:16px system-ui}header{background:#103c38;color:white;padding:22px 6%;font-size:22px;font-weight:750}header span{color:#93e4bb}main{width:min(1150px,92%);margin:6vh auto}h1{font-size:clamp(30px,4vw,50px);letter-spacing:-.05em;margin:10px 0 25px}small{color:#437167;letter-spacing:2px;font-weight:700}section,form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}section{justify-content:space-between}button,input{padding:12px 16px;border-radius:8px;border:1px solid #ccdad6;background:white;color:inherit;font:inherit}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(.93)}.green{background:#10664f;color:white;border-color:transparent}input[type=number]{width:185px}article{margin-top:18px;background:white;border:1px solid #dce5df;border-radius:13px;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}th,td{padding:17px 15px;border-bottom:1px solid #e5ebe8}th{background:#e4ede9;font-size:13px}td:nth-child(2){font-weight:700}td:last-child{white-space:nowrap}td button{font-size:14px;border:none;padding:7px;color:#086753}td button+button{color:#a03f39}dialog{border:0;border-radius:18px;padding:26px;color:inherit;width:min(430px,94%)}dialog::backdrop{background:#0c302b99}label,label input,label input[type=number]{display:block;width:100%}label{font-size:14px;font-weight:600}label input{margin:5px 0;font-weight:400;font-size:16px}h2{margin:0 0 16px}p{color:#42695e}#error{color:#ae3121;margin:0;width:100%}
+</style>
+<header><span>✳</span> Roster</header>
+<main><small>PEOPLE OPERATIONS</small><h1>Employee directory</h1>
+<section><form id="lookup"><input id="query" type="number" min="1" placeholder="Employee ID" aria-label="Employee ID" required><button>Search</button><button type="button" id="all">View all</button></form>
+<button class="green" id="add">+ Add employee</button></section>
+<p role="status" id="notice"></p>
+<article><table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Department</th><th>Designation</th><th>Monthly pay (₹)</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></article>
+<p>Demo directory. Use fictional employee details only.</p></main>
+<dialog id="modal"><h2 id="heading"></h2><form id="editor">
+<label>Full name<input name="name" required maxlength="100"></label>
+<label>Work email<input name="email" type="email" required maxlength="180"></label>
+<label>Department<input name="department" required maxlength="80"></label>
+<label>Designation<input name="designation" required maxlength="80"></label>
+<label>Monthly pay (₹)<input name="salary" type="number" min="0" step=".01" max="9999999999.99" required></label>
+<p id="error" role="alert"></p><button class="green">Save employee</button><button type="button" id="cancel">Cancel</button>
+</form></dialog>
+<script>
+const $=id=>document.getElementById(id), editor=$('editor'), modal=$('modal');
+let current;
+async function request(method='GET',id,data){
+ const response=await fetch('/api/employees'+(id?'/'+id:''),{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ if(!response.ok) throw Error(({404:'No employee found for that ID.',409:'That email is already in use.',400:'Check the fields and enter a valid email and salary.'})[response.status]||'Server error. Please retry.');
+ if(response.status!==204) return response.json();
+}
+function edit(emp={}){
+ current=emp.id;
+ $('heading').textContent=current?'Edit employee #'+current:'Add employee';
+ $('error').textContent='';
+ for(const field of editor.querySelectorAll('input')) field.value=emp[field.name]??'';
+ modal.showModal();
+}
+async function refresh(id,message=''){
+ const rows=$('rows');
+ rows.replaceChildren();
+ try{
+ const result=await request('GET',id), list=id?[result]:result;
+ $('notice').textContent=message+(list.length?list.length+' record'+(list.length===1?'':'s'):'Your directory is empty. Add an employee to begin.');
+ for(const emp of list){
+ const row=rows.insertRow();
+ for(const val of [emp.id,emp.name,emp.email,emp.department,emp.designation,emp.salary.toLocaleString('en-IN')]) row.insertCell().textContent=val;
+ const cell=row.insertCell();
+ for(const action of ['Edit','Delete']){
+ const button=document.createElement('button');button.textContent=action;cell.append(button);
+ button.onclick=async()=>{
+ if(action==='Edit')return edit(emp);
+ if(confirm('Delete '+emp.name+' (#'+emp.id+')?')){
+ try{await request('DELETE',emp.id);$('query').value='';await refresh(null,'Deleted #'+emp.id+'. ')}
+ catch(e){$('notice').textContent=e.message}
+ }
+ };
+ }
+ }
+ }catch(e){$('notice').textContent=e.message}
+}
+$('add').onclick=()=>edit();
+$('cancel').onclick=()=>modal.close();
+$('lookup').onsubmit=e=>{e.preventDefault();refresh($('query').valueAsNumber)};
+$('all').onclick=()=>{$('query').value='';refresh()};
+editor.onsubmit=async e=>{
+ e.preventDefault();
+ const data=Object.fromEntries(new FormData(editor));
+ for(const key in data)data[key]=data[key].trim();
+ data.salary=Number(data.salary);
+ try{
+ const saved=await request(current?'PUT':'POST',current,data);
+ modal.close();$('query').value='';await refresh(null,'Saved employee #'+saved.id+'. ');
+ }catch(err){$('error').textContent=err.message}
+};
+refresh();
+</script></html>
